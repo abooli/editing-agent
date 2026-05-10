@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rough Cut Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/wavesurfer.js@7"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Newsreader', Georgia, serif;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #faf9f7;
+      color: #2c2c2c;
+    }
+    h1 { text-align: center; margin-bottom: 20px; font-family: 'Newsreader', Georgia, serif; font-weight: 600; color: #1a1a1a; }
+
+    .controls {
+      position: sticky;
+      top: 0;
+      background: #faf9f7;
+      padding: 15px 0;
+      border-bottom: 1px solid #e0ddd8;
+      z-index: 100;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 15px;
+    }
+
+    button {
+      padding: 8px 16px;
+      background: #3d8c40;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-family: 'Newsreader', Georgia, serif;
+      font-weight: 600;
+    }
+    button:hover { background: #357a38; }
+    button.danger { background: #d32f2f; }
+    button.danger:hover { background: #b71c1c; }
+
+    select {
+      padding: 8px 12px;
+      background: #fff;
+      color: #2c2c2c;
+      border: 1px solid #d0cdc8;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+      font-family: 'Inter', sans-serif;
+    }
+
+    #time {
+      font-family: 'SF Mono', 'Consolas', monospace;
+      font-size: 15px;
+      color: #888;
+    }
+
+    #waveform {
+      background: #f0eeea;
+      border-radius: 6px;
+      margin: 10px 0;
+    }
+
+    .content {
+      line-height: 2.5;
+      padding: 20px 0;
+    }
+
+    .word {
+      display: inline-block;
+      padding: 4px 2px;
+      margin: 2px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .word:hover { background: #e8e5e0; }
+    .word.current { background: #4a9eff; color: white; }
+    .word.selected { background: #d32f2f; color: white; text-decoration: line-through; }
+    .word.ai-selected { background: #f59e0b; color: white; }
+    .word.ai-selected.selected { background: #d32f2f; }
+
+    .gap {
+      display: inline-block;
+      background: #e8e5e0;
+      color: #999;
+      padding: 4px 8px;
+      margin: 2px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .gap:hover { background: #ddd9d3; }
+    .gap.selected { background: #d32f2f; color: white; }
+    .gap.ai-selected { background: #f59e0b; color: white; }
+    .gap.ai-selected.selected { background: #d32f2f; }
+
+    .stats {
+      margin-top: 10px;
+      padding: 10px;
+      background: #f0eeea;
+      border-radius: 6px;
+      font-size: 14px;
+      color: #555;
+    }
+
+    .help {
+      font-size: 13px;
+      color: #888;
+      margin-top: 10px;
+      background: #f0eeea;
+      padding: 12px;
+      border-radius: 8px;
+      line-height: 1.8;
+    }
+    .help b { color: #2c2c2c; }
+
+    /* Loading overlay */
+    .loading-overlay {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(255,255,255,0.92);
+      z-index: 9999;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+    .loading-overlay.show { display: flex; }
+    .loading-spinner {
+      width: 60px; height: 60px;
+      border: 4px solid #e0ddd8;
+      border-top-color: #7c3aed;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { margin-top: 20px; font-size: 18px; color: #2c2c2c; font-family: 'Newsreader', serif; }
+    .loading-progress-container {
+      margin-top: 20px; width: 300px; height: 8px;
+      background: #e0ddd8; border-radius: 4px; overflow: hidden;
+    }
+    .loading-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #7c3aed, #ec4899);
+      width: 0%; transition: width 0.3s ease;
+    }
+    .loading-time { margin-top: 15px; font-size: 14px; color: #888; }
+    .loading-estimate { margin-top: 8px; font-size: 13px; color: #aaa; }
+  </style>
+</head>
+<body>
+  <!-- Loading overlay -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-text">🎬 Cutting...</div>
+    <div class="loading-progress-container">
+      <div class="loading-progress-bar" id="loadingProgress"></div>
+    </div>
+    <div class="loading-time" id="loadingTime">Elapsed: 0s</div>
+    <div class="loading-estimate" id="loadingEstimate">Estimated remaining: calculating...</div>
+  </div>
+
+  <h1>Rough Cut Review</h1>
+
+  <div class="controls">
+    <div class="buttons">
+      <button id="playPauseBtn">▶️ Play / Pause</button>
+      <select id="speed">
+        <option value="0.5">0.5x</option>
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>1x</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2x</option>
+      </select>
+      <button id="copyBtn" style="background:#4a9eff">📋 Copy Speech</button>
+      <button class="danger" id="clearBtn">🗑️ Clear</button>
+      <button id="cutBtn" style="background:#7c3aed">🎬 Execute Cut</button>
+      <span id="time">00:00 / 00:00</span>
+    </div>
+    <div id="waveform"></div>
+    <div class="help">
+      <div><b>🖱️ Mouse:</b> Click = jump to time | Double-click = select/deselect | Shift+drag = batch select/deselect</div>
+      <div><b>⌨️ Keyboard:</b> Space = play/pause | ← → = skip 1s | Shift+←→ = skip 5s</div>
+      <div><b>🎨 Colors:</b> <span style="color:#f59e0b">Orange</span> = AI pre-selected | <span style="color:#d32f2f">Red strikethrough</span> = confirmed delete | Playback auto-skips selected segments</div>
+    </div>
+  </div>
+
+  <div class="content" id="content"></div>
+  <div class="stats" id="stats"></div>
+  <script>
+    // ── Sample data (fake transcript for demo) ──
+    const words = [
+      {"text":"So","start":0.12,"end":0.28,"isGap":false},
+      {"text":"today","start":0.30,"end":0.58,"isGap":false},
+      {"text":"we're","start":0.60,"end":0.78,"isGap":false},
+      {"text":"going","start":0.80,"end":1.02,"isGap":false},
+      {"text":"to","start":1.04,"end":1.12,"isGap":false},
+      {"text":"talk","start":1.14,"end":1.38,"isGap":false},
+      {"text":"about","start":1.40,"end":1.68,"isGap":false},
+      {"text":"","start":1.68,"end":2.80,"isGap":true},
+      {"text":"um","start":2.80,"end":3.10,"isGap":false},
+      {"text":"","start":3.10,"end":3.65,"isGap":true},
+      {"text":"so","start":3.65,"end":3.82,"isGap":false},
+      {"text":"today","start":3.84,"end":4.12,"isGap":false},
+      {"text":"we're","start":4.14,"end":4.32,"isGap":false},
+      {"text":"going","start":4.34,"end":4.56,"isGap":false},
+      {"text":"to","start":4.58,"end":4.66,"isGap":false},
+      {"text":"talk","start":4.68,"end":4.92,"isGap":false},
+      {"text":"about","start":4.94,"end":5.22,"isGap":false},
+      {"text":"how","start":5.24,"end":5.42,"isGap":false},
+      {"text":"I","start":5.44,"end":5.52,"isGap":false},
+      {"text":"moved","start":5.54,"end":5.82,"isGap":false},
+      {"text":"to","start":5.84,"end":5.92,"isGap":false},
+      {"text":"Seattle","start":5.94,"end":6.38,"isGap":false},
+      {"text":"","start":6.38,"end":7.48,"isGap":true},
+      {"text":"and","start":7.48,"end":7.62,"isGap":false},
+      {"text":"like","start":7.64,"end":7.88,"isGap":false},
+      {"text":"like","start":7.90,"end":8.14,"isGap":false},
+      {"text":"it","start":8.16,"end":8.28,"isGap":false},
+      {"text":"was","start":8.30,"end":8.52,"isGap":false},
+      {"text":"honestly","start":8.54,"end":9.02,"isGap":false},
+      {"text":"the","start":9.04,"end":9.16,"isGap":false},
+      {"text":"scariest","start":9.18,"end":9.68,"isGap":false},
+      {"text":"thing","start":9.70,"end":9.98,"isGap":false},
+      {"text":"","start":9.98,"end":10.52,"isGap":true},
+      {"text":"no","start":10.52,"end":10.72,"isGap":false},
+      {"text":"wait","start":10.74,"end":11.02,"isGap":false},
+      {"text":"not","start":11.04,"end":11.22,"isGap":false},
+      {"text":"scariest","start":11.24,"end":11.74,"isGap":false},
+      {"text":"","start":11.74,"end":12.10,"isGap":true},
+      {"text":"it","start":12.10,"end":12.24,"isGap":false},
+      {"text":"was","start":12.26,"end":12.48,"isGap":false},
+      {"text":"the","start":12.50,"end":12.62,"isGap":false},
+      {"text":"most","start":12.64,"end":12.92,"isGap":false},
+      {"text":"exciting","start":12.94,"end":13.42,"isGap":false},
+      {"text":"thing","start":13.44,"end":13.72,"isGap":false},
+      {"text":"I've","start":13.74,"end":13.98,"isGap":false},
+      {"text":"ever","start":14.00,"end":14.28,"isGap":false},
+      {"text":"done","start":14.30,"end":14.62,"isGap":false}
+    ];
+
+    // AI pre-selected: the "um", the first repeated sentence, the stutter "like like", the re-speak correction
+    const autoSelected = new Set([8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 24, 25, 32, 33, 34, 35, 36, 37]);
+    const selected = new Set(autoSelected);
+
+    // ── Waveform (demo mode — no actual audio) ──
+    let mockTime = 0;
+    let mockPlaying = false;
+    let mockDuration = 14.62;
+    let mockInterval = null;
+
+    const wavesurfer = {
+      getCurrentTime: () => mockTime,
+      getDuration: () => mockDuration,
+      isPlaying: () => mockPlaying,
+      setTime: (t) => { mockTime = Math.max(0, Math.min(t, mockDuration)); updateTimeDisplay(); highlightCurrent(); },
+      setPlaybackRate: (r) => {},
+      playPause: () => {
+        mockPlaying = !mockPlaying;
+        if (mockPlaying) {
+          mockInterval = setInterval(() => {
+            mockTime += 0.05;
+            if (mockTime >= mockDuration) { mockPlaying = false; clearInterval(mockInterval); }
+            const sortedSel = Array.from(selected).sort((a, b) => a - b);
+            for (const i of sortedSel) {
+              const w = words[i];
+              if (mockTime >= w.start && mockTime < w.end) {
+                let endTime = w.end;
+                let j = sortedSel.indexOf(i) + 1;
+                while (j < sortedSel.length) {
+                  const nw = words[sortedSel[j]];
+                  if (nw.start - endTime < 0.1) { endTime = nw.end; j++; } else break;
+                }
+                mockTime = endTime;
+                break;
+              }
+            }
+            updateTimeDisplay();
+            highlightCurrent();
+          }, 50);
+        } else {
+          clearInterval(mockInterval);
+        }
+      }
+    };
+
+    const timeDisplay = document.getElementById('time');
+    const content = document.getElementById('content');
+    const statsDiv = document.getElementById('stats');
+    let elements = [];
+    let isSelecting = false;
+    let selectStart = -1;
+    let selectMode = 'add';
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    }
+
+    function updateTimeDisplay() {
+      timeDisplay.textContent = `${formatTime(mockTime)} / ${formatTime(mockDuration)}`;
+    }
+
+    function highlightCurrent() {
+      elements.forEach((el, i) => {
+        const w = words[i];
+        if (mockTime >= w.start && mockTime < w.end) {
+          if (!el.classList.contains('current')) {
+            el.classList.add('current');
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        } else {
+          el.classList.remove('current');
+        }
+      });
+    }
+
+    function render() {
+      content.innerHTML = '';
+      elements = [];
+      words.forEach((word, i) => {
+        const div = document.createElement('div');
+        div.className = word.isGap ? 'gap' : 'word';
+        if (selected.has(i)) div.classList.add('selected');
+        else if (autoSelected.has(i)) div.classList.add('ai-selected');
+        if (word.isGap) {
+          const duration = (word.end - word.start).toFixed(1);
+          div.textContent = `⏸ ${duration}s`;
+        } else {
+          div.textContent = word.text;
+        }
+        div.dataset.index = i;
+        div.onclick = () => { if (!isSelecting) wavesurfer.setTime(word.start); };
+        div.ondblclick = () => toggle(i);
+        div.onmousedown = (e) => {
+          if (e.shiftKey) {
+            isSelecting = true;
+            selectStart = i;
+            selectMode = selected.has(i) ? 'remove' : 'add';
+            e.preventDefault();
+          }
+        };
+        content.appendChild(div);
+        elements.push(div);
+      });
+      updateStats();
+    }
+
+    content.addEventListener('mousemove', e => {
+      if (!isSelecting) return;
+      const target = e.target.closest('[data-index]');
+      if (!target) return;
+      const i = parseInt(target.dataset.index);
+      const min = Math.min(selectStart, i);
+      const max = Math.max(selectStart, i);
+      for (let j = min; j <= max; j++) {
+        if (selectMode === 'add') {
+          selected.add(j);
+          elements[j].classList.add('selected');
+          elements[j].classList.remove('ai-selected');
+        } else {
+          selected.delete(j);
+          elements[j].classList.remove('selected');
+          if (autoSelected.has(j)) elements[j].classList.add('ai-selected');
+        }
+      }
+      updateStats();
+    });
+    document.addEventListener('mouseup', () => { isSelecting = false; });
+
+    function toggle(i) {
+      if (selected.has(i)) {
+        selected.delete(i);
+        elements[i].classList.remove('selected');
+        if (autoSelected.has(i)) elements[i].classList.add('ai-selected');
+      } else {
+        selected.add(i);
+        elements[i].classList.add('selected');
+        elements[i].classList.remove('ai-selected');
+      }
+      updateStats();
+    }
+
+    function updateStats() {
+      const count = selected.size;
+      let totalDuration = 0;
+      selected.forEach(i => { totalDuration += words[i].end - words[i].start; });
+      statsDiv.textContent = `Selected: ${count} segments, total duration: ${totalDuration.toFixed(2)}s`;
+    }
+
+    document.getElementById('playPauseBtn').onclick = () => wavesurfer.playPause();
+    document.getElementById('speed').onchange = function() { wavesurfer.setPlaybackRate(parseFloat(this.value)); };
+    document.getElementById('clearBtn').onclick = () => {
+      selected.clear();
+      elements.forEach((el, i) => {
+        el.classList.remove('selected');
+        if (autoSelected.has(i)) el.classList.add('ai-selected');
+      });
+      updateStats();
+    };
+    document.getElementById('copyBtn').onclick = () => {
+      const speech = words
+        .filter((w, i) => !selected.has(i) && !w.isGap)
+        .map(w => w.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      navigator.clipboard.writeText(speech).then(() => {
+        alert('Copied clean transcript to clipboard (' + speech.split(' ').length + ' words)');
+      });
+    };
+    document.getElementById('cutBtn').onclick = () => {
+      alert('🎬 Execute Cut would send selection to review_server.js\n\nThis is a static demo — no server running.');
+    };
+
+    document.addEventListener('keydown', e => {
+      if (e.code === 'Space') { e.preventDefault(); wavesurfer.playPause(); }
+      else if (e.code === 'ArrowLeft') { wavesurfer.setTime(mockTime - (e.shiftKey ? 5 : 1)); }
+      else if (e.code === 'ArrowRight') { wavesurfer.setTime(mockTime + (e.shiftKey ? 5 : 1)); }
+    });
+
+    render();
+    updateTimeDisplay();
+  </script>
+</body>
+</html>
